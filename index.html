@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: sans-serif;
+      background: #0a0e1a;
+      color: #e0e8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 48px;
+      padding: 48px 24px;
+    }
+
+    h1 {
+      font-size: 22px;
+      font-weight: 400;
+      letter-spacing: 0.08em;
+      color: #8aabcc;
+      text-transform: uppercase;
+    }
+
+    .panels {
+      display: flex;
+      gap: 24px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .panel {
+      background: #121929;
+      border: 1px solid #1e2d45;
+      border-radius: 16px;
+      padding: 32px 28px;
+      width: 240px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .panel-title {
+      font-size: 13px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #5a7a99;
+    }
+
+    .icon {
+      font-size: 40px;
+      line-height: 1;
+    }
+
+    .status {
+      font-size: 12px;
+      color: #3a5570;
+      letter-spacing: 0.06em;
+      height: 16px;
+      transition: color 0.3s;
+    }
+
+    .status.active {
+      color: #4db88a;
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 10px;
+    }
+
+    button {
+      background: #1a2a3e;
+      color: #8aabcc;
+      border: 1px solid #1e3355;
+      border-radius: 8px;
+      padding: 9px 18px;
+      font-size: 13px;
+      cursor: pointer;
+      letter-spacing: 0.04em;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    button:hover {
+      background: #1e3355;
+      color: #c0d8ee;
+    }
+
+    button:active {
+      background: #253f66;
+    }
+
+    button.play {
+      border-color: #2a5a8a;
+      color: #5bb0e8;
+    }
+
+    button.stop {
+      border-color: #4a2a2a;
+      color: #c07070;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="panels">
+
+    <!-- Brook -->
+    <div class="panel">
+      <div class="panel-title">Brook</div>
+      <div class="icon">🌊</div>
+      <div class="status" id="brook-status">stopped</div>
+      <div class="btn-group">
+        <button class="play" onclick="startBrook()">Play</button>
+        <button class="stop" onclick="stopBrook()">Stop</button>
+      </div>
+    </div>
+
+    <!-- Thunder -->
+    <div class="panel">
+      <div class="panel-title">Thunder</div>
+      <div class="icon">⛈️</div>
+      <div class="status" id="thunder-status">stopped</div>
+      <div class="btn-group">
+        <button class="play" onclick="startThunder()">Play</button>
+        <button class="stop" onclick="stopThunder()">Stop</button>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    var brookNoise, brookSecondNoise, brookCtx;
+
+    function startBrook() {
+      if (brookCtx) { brookCtx.close(); }
+      brookCtx = new AudioContext();
+
+      const modGain = brookCtx.createGain();
+      const finalGain = brookCtx.createGain();
+      const bufferSize = 10 * brookCtx.sampleRate;
+
+      const noiseBuffer = brookCtx.createBuffer(1, bufferSize, brookCtx.sampleRate);
+      const output = noiseBuffer.getChannelData(0);
+      const secondNoiseBuffer = brookCtx.createBuffer(1, bufferSize, brookCtx.sampleRate);
+      const secondOutput = secondNoiseBuffer.getChannelData(0);
+
+      let lastOut = 0;
+      for (let i = 0; i < bufferSize; i++) {
+        const brown = Math.random() * 2 - 1;
+        output[i] = (lastOut + 0.02 * brown) / 1.02;
+        lastOut = output[i];
+        output[i] *= 3.5;
+      }
+
+      lastOut = 0;
+      for (let i = 0; i < bufferSize; i++) {
+        const brown = Math.random() * 2 - 1;
+        secondOutput[i] = (lastOut + 0.02 * brown) / 1.02;
+        lastOut = secondOutput[i];
+        secondOutput[i] *= 3.5;
+      }
+
+      brookNoise = brookCtx.createBufferSource();
+      brookNoise.buffer = noiseBuffer;
+      brookNoise.loop = true;
+      brookNoise.start(0);
+
+      const lpf = brookCtx.createBiquadFilter();
+      lpf.type = "lowpass";
+      lpf.frequency.value = 400;
+      brookNoise.connect(lpf);
+
+      brookSecondNoise = brookCtx.createBufferSource();
+      brookSecondNoise.buffer = secondNoiseBuffer;
+      brookSecondNoise.loop = true;
+      brookSecondNoise.start(0);
+
+      const secondLpf = brookCtx.createBiquadFilter();
+      secondLpf.type = "lowpass";
+      secondLpf.frequency.value = 8;
+      brookSecondNoise.connect(secondLpf);
+
+      const RHPF = brookCtx.createBiquadFilter();
+      RHPF.type = "highpass";
+      RHPF.frequency.value = 500;
+      RHPF.Q.value = 25;
+      modGain.gain.value = 3500;
+
+      lpf.connect(RHPF);
+      secondLpf.connect(modGain);
+      modGain.connect(RHPF.frequency);
+      finalGain.gain.value = 0.2;
+
+      RHPF.connect(finalGain);
+      finalGain.connect(brookCtx.destination);
+
+      setStatus('brook', true);
+    }
+
+    function stopBrook() {
+      try { brookNoise.stop(); brookSecondNoise.stop(); } catch(e) {}
+      setStatus('brook', false);
+    }
+
+    var thunderCtx, thunderTimeout;
+
+    function playThunder() {
+      const now = thunderCtx.currentTime;
+      const distance = 0.5 + Math.random() * 0.5;
+      const crackDelay = 0;
+      const rumbleDelay = distance * 3;
+
+      const crackBufSize = Math.floor(thunderCtx.sampleRate * 0.08);
+      const crackBuf = thunderCtx.createBuffer(1, crackBufSize, thunderCtx.sampleRate);
+      const crackData = crackBuf.getChannelData(0);
+      for (let i = 0; i < crackBufSize; i++) crackData[i] = Math.random() * 2 - 1;
+
+      const crackSrc = thunderCtx.createBufferSource();
+      crackSrc.buffer = crackBuf;
+
+      const crackHpf = thunderCtx.createBiquadFilter();
+      crackHpf.type = "highpass";
+      crackHpf.frequency.value = 800;
+
+      const crackGain = thunderCtx.createGain();
+      crackGain.gain.setValueAtTime(0, now);
+      crackGain.gain.setValueAtTime(1.0 - distance * 0.6, now + crackDelay);
+      crackGain.gain.exponentialRampToValueAtTime(0.001, now + crackDelay + 0.06);
+
+      crackSrc.connect(crackHpf);
+      crackHpf.connect(crackGain);
+      crackGain.connect(thunderCtx.destination);
+      crackSrc.start(now);
+      crackSrc.stop(now + 0.1);
+
+      const rumbleDuration = 4 + Math.random() * 4;
+      const rumbleBufSize = Math.floor(thunderCtx.sampleRate * rumbleDuration);
+      const rumbleBuf = thunderCtx.createBuffer(1, rumbleBufSize, thunderCtx.sampleRate);
+      const rumbleData = rumbleBuf.getChannelData(0);
+
+      let lastOut = 0;
+      for (let i = 0; i < rumbleBufSize; i++) {
+        const brown = Math.random() * 2 - 1;
+        rumbleData[i] = (lastOut + 0.02 * brown) / 1.02;
+        lastOut = rumbleData[i];
+        rumbleData[i] *= 3.5;
+      }
+
+      const rumbleSrc = thunderCtx.createBufferSource();
+      rumbleSrc.buffer = rumbleBuf;
+
+      const rumbleLpf = thunderCtx.createBiquadFilter();
+      rumbleLpf.type = "lowpass";
+      rumbleLpf.frequency.value = 120;
+
+      const res1 = thunderCtx.createBiquadFilter();
+      res1.type = "peaking";
+      res1.frequency.value = 40 + Math.random() * 30;
+      res1.gain.value = 12;
+      res1.Q.value = 2;
+
+      const res2 = thunderCtx.createBiquadFilter();
+      res2.type = "peaking";
+      res2.frequency.value = 100 + Math.random() * 60;
+      res2.gain.value = 8;
+      res2.Q.value = 3;
+
+      const rumbleGain = thunderCtx.createGain();
+      const rumbleStart = now + rumbleDelay;
+      rumbleGain.gain.setValueAtTime(0, now);
+      rumbleGain.gain.setValueAtTime(0, rumbleStart);
+      rumbleGain.gain.linearRampToValueAtTime(0.8 - distance * 0.3, rumbleStart + 0.3);
+      rumbleGain.gain.exponentialRampToValueAtTime(0.001, rumbleStart + rumbleDuration);
+
+      const flutterBufSize = Math.floor(thunderCtx.sampleRate * rumbleDuration);
+      const flutterBuf = thunderCtx.createBuffer(1, flutterBufSize, thunderCtx.sampleRate);
+      const flutterData = flutterBuf.getChannelData(0);
+      let flutterLast = 0;
+      for (let i = 0; i < flutterBufSize; i++) {
+        const b = Math.random() * 2 - 1;
+        flutterData[i] = (flutterLast + 0.002 * b) / 1.002;
+        flutterLast = flutterData[i];
+      }
+
+      const flutterSrc = thunderCtx.createBufferSource();
+      flutterSrc.buffer = flutterBuf;
+
+      const flutterLpf = thunderCtx.createBiquadFilter();
+      flutterLpf.type = "lowpass";
+      flutterLpf.frequency.value = 3;
+
+      const flutterGain = thunderCtx.createGain();
+      flutterGain.gain.value = 0.3;
+
+      flutterSrc.connect(flutterLpf);
+      flutterLpf.connect(flutterGain);
+      flutterGain.connect(rumbleGain.gain);
+
+      rumbleSrc.connect(rumbleLpf);
+      rumbleLpf.connect(res1);
+      res1.connect(res2);
+      res2.connect(rumbleGain);
+      rumbleGain.connect(thunderCtx.destination);
+
+      rumbleSrc.start(now);
+      rumbleSrc.stop(now + rumbleDelay + rumbleDuration + 0.5);
+      flutterSrc.start(now);
+      flutterSrc.stop(now + rumbleDelay + rumbleDuration + 0.5);
+    }
+
+    function startThunder() {
+      if (thunderCtx) { clearTimeout(thunderTimeout); thunderCtx.close(); }
+      thunderCtx = new AudioContext();
+
+      function scheduleNext() {
+        playThunder();
+        const gap = 6000 + Math.random() * 12000;
+        thunderTimeout = setTimeout(scheduleNext, gap);
+      }
+      scheduleNext();
+      setStatus('thunder', true);
+    }
+
+    function stopThunder() {
+      clearTimeout(thunderTimeout);
+      if (thunderCtx) thunderCtx.close();
+      setStatus('thunder', false);
+    }
+
+    /* ── STATUS ── */
+    function setStatus(id, on) {
+      const el = document.getElementById(id + '-status');
+      el.textContent = on ? 'playing' : 'stopped';
+      el.className = 'status' + (on ? ' active' : '');
+    }
+  </script>
+
+</body>
+</html>
